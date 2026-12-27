@@ -1,5 +1,5 @@
 // 把 data/*.json 整理成方便查詢的結構。瀏覽器與 Node 共用。
-export const FILES = ['characters', 'weapons', 'materials', 'levels', 'meta', 'events'];
+export const FILES = ['characters', 'weapons', 'materials', 'levels', 'meta', 'events', 'drops'];
 
 export function buildDb(raw) {
   const byId = (list) => new Map(list.map((x) => [x.id, x]));
@@ -9,7 +9,8 @@ export function buildDb(raw) {
     items: raw.materials.items, itemById: byId(raw.materials.items),
     chains: raw.materials.chains,
     levels: raw.levels, meta: raw.meta, system: raw.meta.system,
-    events: raw.events.events, eventsMeta: raw.events.meta,
+    events: raw.events.events, eventsMeta: raw.events.meta, mainline: raw.events.mainline,
+    drops: raw.drops,
     missingIcons: new Set(raw.meta.missingIcons),
   };
 }

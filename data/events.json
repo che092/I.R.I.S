@@ -2,10 +2,14 @@
 "meta":{"version":"4.0","checkedAt":"2026-12-25","timezone":"UTC+8",
 "note":"時間以伺服器時間 UTC+8（台港澳／東南亞伺服器）顯示。標示「時間待核」的項目只查到第三方整理，請以遊戲內公告為準。星聲數除註明外來自第三方整理。",
 "sources":{
+"game":{"name":"遊戲內說明（4.0 文字資料）","url":"https://github.com/Arikatsu/WutheringWaves_Data/tree/4.0"},
 "official":{"name":"官方：4.0 版本內容說明","url":"https://wutheringwaves.kurogames.com/zh-tw/main/news/detail/6052"},
 "banner":{"name":"官方：4.0 活動喚取第一階段","url":"https://wutheringwaves.kurogames.com/zh-tw/main/news/detail/6010"},
 "kaption":{"name":"Kaption：4.0 events","url":"https://kaption.one/news/wuthering-waves-4-0-everything-announced/"},
 "tooltip":{"name":"Tooltip.gg：Event Calendar","url":"https://tooltip.gg/wuthering-waves/calendar/"}}},
+"mainline":[
+{"id":"38-main4-5","version":"3.8","name":"第四章・第五幕「予以明日的花束」"},
+{"id":"40-main5-1","version":"4.0","name":"第五章・第一幕「鏽骨的輓歌」"}],
 "events":[
 {"id":"40-dice","name":"方塊對決・命運博弈","category":"event","start":"2026-12-22T11:00+08:00","end":"2027-02-01T11:59+08:00","astrite":1200,"cond":"聯覺等級 14，抵達布法羅山脈區域","trust":"official","source":"official"},
 {"id":"40-invite","name":"新聯邦・啟幕邀約","category":"story","start":"2026-12-22T11:00+08:00","end":"2027-02-01T11:59+08:00","astrite":300,"cond":"限時內推進第五章・第一幕","trust":"third","source":"kaption","note":"活動與星聲 300 為官方公告；截止時間只有第三方資料"},

@@ -5,7 +5,7 @@
   --version  Arikatsu/WutheringWaves_Data 的分支名稱（＝遊戲版本）
   --refresh  忽略 .cache，重新下載全部來源
 
-活動資料 data/events.json 由人工／AI 依官方公告維護，本腳本不會動它。
+data/events.json（活動）與 data/drops.json（掉落統計）由人工／AI 維護，本腳本不會動它們。
 任何欄位不符預期就直接中止，不會產出半套資料。
 """
 import argparse, json, shutil, sys, urllib.error, urllib.request
@@ -19,6 +19,13 @@ CACHE, DATA, IMG = ROOT / ".cache", ROOT / "data", ROOT / "assets" / "img"
 API = "https://api-v2.encore.moe/api/zh-Hant"
 REPO = "https://raw.githubusercontent.com/Arikatsu/WutheringWaves_Data/{v}/BinData"
 SKILLS = ["常態攻擊", "共鳴技能", "共鳴回路", "共鳴解放", "變奏技能"]
+# 主要來源沒有的新版本圖片，改用這裡（遊戲原圖，檔名為物品 ID）
+ICONS2 = "https://raw.githubusercontent.com/MoonShadow1976/WutheringWaves_OverSea_StaticAssets/HEAD/data/resource"
+# 遊戲背包頁籤：BinData/bag/itemmaintype 的 Id 對應 MultiText 的 ItemMainType_<Id>_Name。貝幣不在背包頁籤內
+BAG = {0: "貨幣", 2: "武器", 4: "資源", 5: "素材"}
+# 主要取得方式：plate 波片副本、weekly 戰歌重奏、gather 野外採集、enemy 敵人掉落、shop 活動／商店／任務
+SRC = {"roleExp": "plate", "weaponExp": "plate", "shell": "plate", "forgery": "plate", "boss": "plate",
+       "weekly": "weekly", "collect": "gather", "enemy": "enemy", "special": "shop"}
 KIND = {42: "forgery", 13: "enemy", 45: "collect", 7: "boss", 8: "weekly", 2: "shell"}
 SHELL = 2
 
@@ -181,7 +188,15 @@ def main():
         icons[f"item/{i}"] = it["Icon"]
     for m, d in zip(mats, load_all("item", [m["id"] for m in mats])):
         check(d["Id"] == m["id"], f"{m['name']} 明細對不上")
-        m["from"] = [x for x in d.get("AccessDescriptions") or [] if "物資箱" not in x and not x.startswith("合成-")][:3]
+        access = d.get("AccessDescriptions") or []
+        check(d["MainTypeId"] in BAG, f"{m['name']} 背包頁籤 {d['MainTypeId']}")
+        m["bag"], m["type"] = BAG[d["MainTypeId"]], d["TypeName"]
+        m["from"] = [x for x in access if "物資箱" not in x and "提前開放" not in x and not x.startswith("合成-")][:4]
+        m["src"] = [SRC[m["kind"]]]
+        if any("購買" in x or "兌換" in x for x in access) and "shop" not in m["src"]:
+            m["src"].append("shop")
+        if any(m["id"] in c[1:] for c in chains):
+            m["src"].append("craft")
 
     # --- 等級經驗與系統常數 ---
     reach = [0] * 91
@@ -214,12 +229,17 @@ def main():
     # --- 圖片 ---
     def grab(kv):
         name, url = kv
-        try:
-            src = download(url, cache / "img" / f"{name}.webp", a.refresh)
-        except urllib.error.HTTPError as e:
-            if e.code != 404:
-                raise
-            return name  # 來源尚未提供（新版本常見），介面顯示空框，下次重跑再補
+        kind, i = name.split("/")
+        alt = {"item": f"{ICONS2}/material/material_{i}.png", "weapon": f"{ICONS2}/waves_weapon/weapon_{i}.png"}.get(kind)
+        for u in filter(None, (url, alt)):
+            try:
+                src = download(u, cache / "img" / f"{name}.webp", a.refresh)
+                break
+            except urllib.error.HTTPError as e:
+                if e.code != 404:
+                    raise
+        else:
+            return name  # 來源都還沒有（新版本常見），介面顯示空框，下次重跑再補
         check(src.read_bytes()[8:12] == b"WEBP", f"圖片格式 {name}")
         dst = IMG / f"{name}.webp"
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -244,6 +264,8 @@ def main():
             {"what": "共鳴者、武器、素材名稱、養成素材與縮圖", "name": "encore.moe", "url": "https://encore.moe/"},
             {"what": "等級經驗、合成、波片花費與系統常數", "name": f"WutheringWaves_Data {a.version}",
              "url": f"https://github.com/Arikatsu/WutheringWaves_Data/tree/{a.version}"},
+            {"what": "部分新版本縮圖", "name": "WutheringWaves_OverSea_StaticAssets",
+             "url": "https://github.com/MoonShadow1976/WutheringWaves_OverSea_StaticAssets"},
         ]})
     print(f"共鳴者 {len(chars)}、武器 {len(weaps)}、素材 {len(mats)}（合成鏈 {len(chains)}）、圖片 {len(icons) - len(missing)}（來源缺 {len(missing)}）")
     print(json.dumps(system, ensure_ascii=False))

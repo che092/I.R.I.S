@@ -5,6 +5,9 @@ const out = (v) => (v === null || v === undefined || v === false ? '' : Array.is
   : v instanceof Safe ? v.s : String(v).replace(/[&<>"']/g, (c) => ESC[c]));
 export const html = (s, ...v) => new Safe(s.reduce((a, x, i) => a + x + (i < v.length ? out(v[i]) : ''), ''));
 
+// 去掉千分位與全形數字，比較或讀取輸入值用
+export const plain = (v) => String(v).normalize('NFKC').replace(/[,\s]/g, '');
+
 function morph(a, b) {
   if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName || a.id !== b.id || a.dataset?.key !== b.dataset?.key) { a.replaceWith(b); return; }
   if (a.nodeType === 3) { if (a.data !== b.data) a.data = b.data; return; }
@@ -16,10 +19,13 @@ function morph(a, b) {
   while (a.childNodes.length > kids.length) a.lastChild.remove();
   kids.forEach((k, i) => (a.childNodes[i] ? morph(a.childNodes[i], k) : a.append(k)));
   // 正在輸入的欄位不打斷，除非底層資料真的變了（例如結束試算、檔案同步）
-  if (a.nodeName === 'INPUT' && (a !== document.activeElement || was !== b.getAttribute('value'))) {
+  const now = b.getAttribute('value') ?? '';
+  const typing = a === document.activeElement && (was === b.getAttribute('value') || ('live' in a.dataset && plain(a.value) === plain(now)));
+  if (a.nodeName === 'INPUT' && !typing) {
     if (a.type === 'checkbox') a.checked = b.hasAttribute('checked');
-    else if (a.type !== 'file') a.value = b.getAttribute('value') ?? '';
+    else if (a.type !== 'file') a.value = now;
   }
+  if (a.nodeName === 'SELECT') a.value = b.value;
 }
 export function render(root, content) {
   const t = document.createElement('template');

@@ -28,8 +28,12 @@ function persist() {
   writeFile();
 }
 
+// 不合法會丟錯，現有資料不受影響。先給介面顯示摘要，確認後才 replaceAll
+export const parseBackup = (text) => sanitize(JSON.parse(text), db);
+export const savedState = () => saved;
+
 export function replaceAll(obj) {
-  const next = sanitize(obj, db); // 不合法會丟錯，現有資料不受影響
+  const next = sanitize(obj, db);
   draft = null; saved = next;
   if (!saved.updatedAt) saved.updatedAt = Date.now();
   persist(); emit();
@@ -106,7 +110,11 @@ export async function init(database) {
   db = database; saved = emptyState();
   const raw = localStorage.getItem(KEY);
   if (raw) {
-    try { saved = sanitize(JSON.parse(raw), db); }
+    try {
+      const old = JSON.parse(raw);
+      saved = sanitize(old, db);
+      if (old.schema !== saved.schema) localStorage.setItem(`${KEY}.schema${old.schema}`, raw); // 升級格式前留一份原檔
+    }
     catch (e) {
       localStorage.setItem(`${KEY}.broken`, raw); // 保留原檔，不直接丟棄
       notice.text = `上次保存的資料無法讀取（${e.message}），原始內容已另存在瀏覽器的 ${KEY}.broken。`;

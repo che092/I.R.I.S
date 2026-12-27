@@ -1,13 +1,16 @@
 // 帳號狀態的格式定義、驗證與匯入。所有外部資料（檔案、舊版本）都要先經過 sanitize。
-export const SCHEMA = 1;
+export const SCHEMA = 2; // 1：初版；2：加入 profile、order、weeklyAt
+export const SERVERS = ['', '港澳台', '東南亞', '亞洲', '美洲', '歐洲'];
 
 export const emptyState = () => ({
   schema: SCHEMA, updatedAt: 0,
+  profile: { nickname: '', uid: '', server: '', unionLevel: null, avatar: null },
   inventory: {},                 // { 素材ID: 數量 }，全系統唯一的庫存來源
   owned: {},                     // { 共鳴者ID: { chain } }
   plans: {},                     // { 共鳴者ID: { current, target, weapon } }
+  order: [],                     // 養成目標優先序，與 plans 的鍵一致
   activeChar: null,
-  wallet: { astrite: null, radiant: null, forging: null, lustrous: null, plates: null, weeklyLeft: null },
+  wallet: { astrite: null, radiant: null, forging: null, lustrous: null, plates: null, weeklyLeft: null, weeklyAt: null },
   gacha: { charPity: null, charGuaranteed: false, weaponPity: null },
   yields: { roleExp: null, weaponExp: null, boss: null, weekly: null, forgery: [null, null, null, null] },
   calendar: { marks: {}, custom: [] },
@@ -26,10 +29,13 @@ function build(o) {
 
 export function sanitize(input, db) {
   if (!isObj(input)) throw new Error('檔案內容不是 I.R.I.S 帳號資料');
-  if (input.schema !== SCHEMA) throw new Error(`不支援的資料版本：${text(input.schema, 20) || '（沒有標示）'}`);
+  if (input.schema !== 1 && input.schema !== SCHEMA) throw new Error(`不支援的資料版本：${text(input.schema, 20) || '（沒有標示）'}`);
   const s = emptyState();
   s.updatedAt = num(input.updatedAt, 8.64e15) || 0;
   const each = (o, has, fn) => { if (isObj(o)) for (const [k, v] of Object.entries(o)) if (has(Number(k))) fn(Number(k), v); };
+  const p = isObj(input.profile) ? input.profile : {};
+  s.profile = { nickname: text(p.nickname, 30), uid: text(p.uid, 20).replace(/\D/g, ''), server: SERVERS.includes(p.server) ? p.server : '',
+    unionLevel: whole(p.unionLevel, 80) || null, avatar: db.charById.has(p.avatar) ? p.avatar : null };
   each(input.inventory, (k) => db.itemById.has(k), (k, v) => { const n = whole(v); if (n) s.inventory[k] = n; });
   each(input.owned, (k) => db.charById.has(k), (k, v) => { s.owned[k] = { chain: whole(v?.chain, 6) }; });
   each(input.plans, (k) => db.charById.has(k), (k, v) => {
@@ -38,9 +44,13 @@ export function sanitize(input, db) {
     s.plans[k] = { current: build(v?.current), target: build(v?.target),
       weapon: ok ? { id: w.id, current: lv(v.weapon.current), target: lv(v.weapon.target) } : null };
   });
-  s.activeChar = s.plans[input.activeChar] ? Number(input.activeChar) : Number(Object.keys(s.plans)[0]) || null;
+  // 舊資料沒有優先序，沿用原本的顯示順序；缺漏的補在最後
+  s.order = [...new Set([...(Array.isArray(input.order) ? input.order : []).map(Number), ...Object.keys(s.plans).map(Number)])].filter((id) => s.plans[id]);
+  s.activeChar = s.plans[input.activeChar] ? Number(input.activeChar) : s.order[0] ?? null;
   for (const k of Object.keys(s.wallet)) s.wallet[k] = whole(input.wallet?.[k]);
   s.wallet.weeklyLeft = whole(input.wallet?.weeklyLeft, db.system.weeklyLimit);
+  // 舊資料沒有記錄填寫時間，以最後保存時間代替，才能判斷是否已跨過週重置
+  s.wallet.weeklyAt = s.wallet.weeklyLeft === null ? null : num(input.wallet?.weeklyAt, 8.64e15) ?? s.updatedAt;
   s.gacha = { charPity: whole(input.gacha?.charPity, 79), charGuaranteed: !!input.gacha?.charGuaranteed, weaponPity: whole(input.gacha?.weaponPity, 79) };
   for (const k of ['roleExp', 'weaponExp', 'boss', 'weekly']) s.yields[k] = num(input.yields?.[k], 1e6);
   s.yields.forgery = [0, 1, 2, 3].map((i) => num(input.yields?.forgery?.[i], 1000));

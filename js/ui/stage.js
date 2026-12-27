@@ -52,8 +52,8 @@ function wire() {
   }, { passive: true });
   document.documentElement.addEventListener('pointerleave', () => { s.tx = s.ty = 0; });
   addEventListener('resize', resize);
-  const show = (e) => { const a = current() && e.target.closest?.('.entries a'); if (a) { wake(); s.glyph = a.dataset.glyph; setPose('search'); } };
-  const hide = (e) => { if (s.glyph && !e.relatedTarget?.closest?.('.entries a')) { s.glyph = null; if (s.pose === 'search') setPose('idle'); } };
+  const show = (e) => { const a = current() && e.target.closest?.('a[data-glyph]'); if (a) { wake(); s.glyph = a.dataset.glyph; setPose('search'); } };
+  const hide = (e) => { if (s.glyph && !e.relatedTarget?.closest?.('a[data-glyph]')) { s.glyph = null; if (s.pose === 'search') setPose('idle'); } };
   document.addEventListener('pointerover', show); document.addEventListener('focusin', show);
   document.addEventListener('pointerout', hide); document.addEventListener('focusout', hide);
 }

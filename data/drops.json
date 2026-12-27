@@ -1,0 +1,13 @@
+{
+"meta":{
+"note":"每場平均掉落為社群抽樣統計，不是官方機率，僅供估算。樣本主要收集於 2.x 版本；固定貝幣量與 4.0 遊戲資料表一致，隨機掉落的部分沒有在 4.0 重新驗證。",
+"source":{"name":"Wuthering Waves - Data Gathering 社群統計表","url":"https://docs.google.com/spreadsheets/d/1DTM0dzTnKdeGyvkgJdPyyp19K_GmOFdovfB1mwN69Es"},
+"checkedAt":"2026-12-27"},
+"phases":[
+{"phase":3,"union":20,"shell":56000,"roleExp":[54071,42],"weaponExp":[53361,36],"boss":[1.455,44],"weekly":[1.588,17],"forgery":[[6.531,2.906,0,0],32]},
+{"phase":4,"union":30,"shell":72000,"roleExp":[69309,81],"weaponExp":[68325,40],"boss":[2,40],"weekly":[1.797,59],"forgery":[[6.38,3.219,0.423,0],137]},
+{"phase":5,"union":40,"shell":76000,"roleExp":[70839,31],"weaponExp":[73200,30],"boss":[2.804,51],"weekly":[2,32],"forgery":[[6.38,4,0.645,0.096],166]},
+{"phase":6,"union":50,"shell":80000,"roleExp":[75158,95],"weaponExp":[77135,74],"boss":[3.132,68],"weekly":[2.381,21],"forgery":[[6.355,5.414,1.083,0.095],169]},
+{"phase":7,"union":60,"shell":82000,"roleExp":[78769,13],"weaponExp":[85263,38],"boss":[4.275,178],"weekly":[3,291],"forgery":[[6.403,8,1.682,0.202],2610]},
+{"phase":8,"union":70,"shell":84000,"roleExp":[78440,100],"weaponExp":[79059,34],"boss":[4.504,335],"weekly":[3,39],"forgery":[[6.403,8,1.682,0.202],2610]}
+]}

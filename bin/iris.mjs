@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { buildDb, FILES } from '../js/core/db.js';
 import { sanitize, emptyState } from '../js/core/state.js';
 import { agenda, formatLeft } from '../js/core/calendar.js';
-import { compute, report } from '../js/ui/build.js';
+import { computeAll } from '../js/core/plan.js';
+import { report } from '../js/ui/build.js';
 
 const read = (p) => JSON.parse(readFileSync(p, 'utf8'));
 const db = buildDb(Object.fromEntries(FILES.map((f) => [f, read(new URL(`../data/${f}.json`, import.meta.url))])));
@@ -14,11 +15,13 @@ try {
   if (cmd === 'plan' || cmd === 'json') {
     if (!path) throw new Error('請指定帳號 JSON 檔');
     const state = sanitize(read(path), db);
-    const ids = Object.keys(state.plans).map(Number).filter((id) => !name || db.charById.get(id).name === name);
+    const ids = state.order.filter((id) => !name || db.charById.get(id).name === name);
     if (!ids.length) throw new Error(name ? `帳號資料裡沒有「${name}」的養成目標` : '帳號資料裡沒有養成目標');
-    for (const id of ids) {
-      const s = { ...state, activeChar: id };
-      console.log(cmd === 'plan' ? report(db, s, now) + '\n' : JSON.stringify({ character: db.charById.get(id).name, ...compute(db, s, now) }));
+    const all = computeAll(db, state, now);
+    if (cmd === 'plan') for (const id of ids) console.log(report(db, state, now, id) + '\n');
+    else {
+      const goals = all.goals.filter((g) => ids.includes(g.id)).map((g) => ({ character: db.charById.get(g.id).name, ...g, finish: g.finish === null ? null : new Date(g.finish).toISOString() }));
+      console.log(JSON.stringify(name ? { goals, yields: all.yields } : { ...all, goals }));
     }
   } else if (cmd === 'calendar') {
     const state = path ? sanitize(read(path), db) : emptyState();

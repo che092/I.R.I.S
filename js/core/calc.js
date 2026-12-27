@@ -47,7 +47,8 @@ const times = (cost, n) => cost.map(([id, q]) => [id, q * n]);
 export function planSteps(db, plan) {
   const caps = db.system.phaseCaps;
   const steps = [];
-  const push = (label, cost, exp) => { if (cost.length || exp) steps.push({ label, cost, ...(exp || {}) }); };
+  let zone = 'role'; // 用途分區：role 等級與突破、skill 技能、weapon 武器
+  const push = (label, cost, exp) => { if (cost.length || exp) steps.push({ zone, label, cost, ...(exp || {}) }); };
   const shellFor = (exp, rate) => [[SHELL, Math.ceil(exp * rate - 1e-6)]];
 
   const c = db.charById.get(plan.charId);
@@ -57,6 +58,7 @@ export function planSteps(db, plan) {
     const exp = sumRange(db.levels.role, a.level, b.level);
     if (exp) push(`角色等級 ${a.level} → ${b.level}`, shellFor(exp, db.system.roleShellPerExp), { roleExp: exp });
     for (let p = a.phase; p < b.phase; p++) push(`角色突破 ${p} → ${p + 1} 階`, c.breach[p]);
+    zone = 'skill';
     c.skills.forEach((s, i) => {
       for (let l = a.skills[i]; l < b.skills[i]; l++) push(`${s.type} ${l} → ${l + 1}`, s.costs[l - 1]);
     });
@@ -66,6 +68,7 @@ export function planSteps(db, plan) {
   }
   const w = db.weaponById.get(plan.weapon?.id);
   if (w) {
+    zone = 'weapon';
     const wcaps = caps.slice(0, w.breach.length + 1);
     const a = normLevel(plan.weapon.current?.level, plan.weapon.current?.phase, wcaps);
     let b = normLevel(plan.weapon.target?.level, plan.weapon.target?.phase, wcaps);
@@ -78,11 +81,12 @@ export function planSteps(db, plan) {
 }
 
 export function totalNeeds(steps) {
-  const need = { items: {}, roleExp: 0, weaponExp: 0 };
+  const need = { items: {}, zones: { role: {}, weapon: {}, skill: {} }, roleExp: 0, weaponExp: 0 };
   for (const s of steps) {
     need.roleExp += s.roleExp || 0;
     need.weaponExp += s.weaponExp || 0;
-    for (const [id, q] of s.cost) need.items[id] = (need.items[id] || 0) + q;
+    const z = need.zones[s.zone];
+    for (const [id, q] of s.cost) { need.items[id] = (need.items[id] || 0) + q; z[id] = (z[id] || 0) + q; }
   }
   return need;
 }
@@ -101,6 +105,40 @@ export function resolveChain(chain, need, have) {
   });
 }
 
+// 只合成真正用得到的量，算出每一階實際動用多少庫存（spent）。缺口與 resolveChain 相同。
+export function settleChain(rows) {
+  let out = 0; // 上一階合成要消耗的本階數量
+  return rows.map((r) => r).reverse().map((r) => {
+    const want = r.need + out;
+    const made = Math.min(r.made, Math.max(0, want - r.have));
+    const row = { ...r, made, used: out, spent: Math.min(r.have, want) };
+    out = made * 3;
+    return row;
+  }).reverse();
+}
+
+// 經驗瓶：由大到小扣持有的瓶子；最後不足一瓶的餘數用最小的剩餘瓶補上，多出來的算浪費。
+export function spendBottles(tiers, need, have) {
+  const list = [...tiers].sort((a, b) => b.exp - a.exp);
+  let rem = need, waste = 0;
+  const spent = list.map((b) => { const n = Math.min(have[b.id] || 0, Math.floor(rem / b.exp)); rem -= n * b.exp; return n; });
+  if (rem > 0) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      if ((have[list[i].id] || 0) > spent[i]) { spent[i]++; waste = list[i].exp - rem; rem = 0; break; }
+    }
+  }
+  const miss = expToBottles(tiers, rem);
+  return { gap: rem, waste, missWaste: miss.waste,
+    bottles: list.map((b, i) => ({ id: b.id, exp: b.exp, have: have[b.id] || 0, spent: spent[i], miss: miss.counts[b.id] })) };
+}
+export function expToBottles(tiers, exp) {
+  const list = [...tiers].sort((a, b) => b.exp - a.exp), counts = {};
+  let rem = Math.max(0, exp);
+  list.forEach((b, i) => { counts[b.id] = i === list.length - 1 ? Math.ceil(rem / b.exp) : Math.floor(rem / b.exp); rem -= counts[b.id] * b.exp; });
+  return { counts, waste: rem < 0 ? -rem : 0 };
+}
+export const bottlesToExp = (tiers, counts) => tiers.reduce((s, b) => s + b.exp * (counts[b.id] || 0), 0);
+
 export function resolve(db, need, inventory) {
   const have = inventory || {};
   const rows = [];
@@ -108,7 +146,7 @@ export function resolve(db, need, inventory) {
   const chains = [];
   for (const ch of db.chains) {
     if (!ch.some((id) => need.items[id])) continue;
-    const r = resolveChain(ch, need.items, have);
+    const r = settleChain(resolveChain(ch, need.items, have));
     ch.forEach((id) => chained.add(id));
     chains.push({ ids: ch, kind: db.itemById.get(ch[0]).kind, rows: r });
     rows.push(...r);
@@ -117,12 +155,12 @@ export function resolve(db, need, inventory) {
     const id = Number(k);
     if (chained.has(id)) continue;
     const h = have[id] || 0;
-    rows.push({ id, need: n, have: h, made: 0, used: 0, gap: Math.max(0, n - h) });
+    rows.push({ id, need: n, have: h, made: 0, used: 0, spent: Math.min(n, h), gap: Math.max(0, n - h) });
   }
   const exp = {};
   for (const kind of ['roleExp', 'weaponExp']) {
-    const h = db.items.filter((m) => m.kind === kind).reduce((s, m) => s + m.exp * (have[m.id] || 0), 0);
-    exp[kind] = { need: need[kind], have: h, gap: Math.max(0, need[kind] - h) };
+    const tiers = db.items.filter((m) => m.kind === kind);
+    exp[kind] = { need: need[kind], have: bottlesToExp(tiers, have), ...spendBottles(tiers, need[kind], have) };
   }
   return { rows: rows.map((r) => ({ ...r, kind: db.itemById.get(r.id).kind })), chains, exp };
 }
@@ -158,7 +196,7 @@ export function estimate(db, result, yields = {}) {
   add('roleExp', [], single(result.exp.roleExp.gap, y.roleExp));
   add('weaponExp', [], single(result.exp.weaponExp.gap, y.weaponExp));
   for (const r of result.rows) {
-    if (r.kind === 'shell') add('shell', [r.id], single(r.gap, shellPerRun));
+    if (r.kind === 'shell') add('shell', [r.id], single(r.gap, y.shell ?? shellPerRun));
     if (r.kind === 'boss') add('boss', [r.id], single(r.gap, y.boss));
     if (r.kind === 'weekly') add('weekly', [r.id], single(r.gap, y.weekly));
   }
